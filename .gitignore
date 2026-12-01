@@ -14,3 +14,6 @@ __pycache__/
 /autoloader.mini
 /henloader.mini
 /ps5-unified-autoloader
+/Dongle-S3-0.96
+/web-flasher
+/replace_autoloader_elf.py
