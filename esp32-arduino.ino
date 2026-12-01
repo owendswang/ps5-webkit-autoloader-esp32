@@ -10,6 +10,19 @@
 #include "esp_idf_version.h"
 #include "server_certs.h"
 
+#ifdef S3_LCD
+#include "s3-lcd.h"
+#endif
+
+#if defined(S3_LCD) || defined(LED_PIN)
+#include <atomic>
+#include "esp_netif.h"
+#endif
+
+#ifdef LED_PIN
+#include "esp_timer.h"
+#endif
+
 #ifndef USB_DEBUG
 #define USB_DEBUG 0
 #endif
@@ -25,15 +38,6 @@
 #if !USB_DEBUG && (CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32C3)
 #include "soc/soc.h"
 #include "soc/usb_serial_jtag_reg.h"
-#endif
-
-#ifdef LED_PIN
-#ifndef LED_ON_LEVEL
-#define LED_ON_LEVEL LOW
-#endif
-static const uint32_t LED_ACTIVITY_MS = 50;
-
-static uint32_t ledOffUntil = 0;
 #endif
 
 #if USB_DEBUG
@@ -166,19 +170,97 @@ static const char *NO_CACHE_VALUE =
 // Initialized before either server starts; stable for the entire boot.
 static char manifestVersion[17];
 
+#if defined(S3_LCD) || defined(LED_PIN)
+static std::atomic<esp_netif_t *> activityInterface{nullptr};
+#ifdef S3_LCD
+static std::atomic<uint32_t> lcdActivityPending{0};
+#endif
 #ifdef LED_PIN
-static void ledActivity()
+static std::atomic<uint32_t> ledActivityPending{0};
+#endif
+
+static void recordWifiActivity(esp_netif_t *netif, size_t len, esp_err_t result)
 {
-    digitalWrite(LED_PIN, LED_ON_LEVEL);
-    ledOffUntil = millis() + LED_ACTIVITY_MS;
+    if (result == ESP_OK && len > 0 && netif && netif == activityInterface.load(std::memory_order_relaxed)) {
+#ifdef S3_LCD
+        lcdActivityPending.store(1, std::memory_order_relaxed);
+#endif
+#ifdef LED_PIN
+        ledActivityPending.store(1, std::memory_order_relaxed);
+#endif
+    }
 }
 
-static void ledUpdate()
+// The bundled ESP-IDF Wi-Fi driver receives through the first function and lwIP
+// sends through the second. Keep buffer ownership and return values with ESP-IDF.
+extern "C" esp_err_t __real_esp_netif_receive(esp_netif_t *netif, void *buffer, size_t len, void *eb);
+extern "C" esp_err_t __wrap_esp_netif_receive(esp_netif_t *netif, void *buffer, size_t len, void *eb);
+extern "C" esp_err_t __real_esp_netif_transmit_wrap(esp_netif_t *netif, void *data, size_t len, void *netstackBuffer);
+extern "C" esp_err_t __wrap_esp_netif_transmit_wrap(esp_netif_t *netif, void *data, size_t len, void *netstackBuffer);
+
+extern "C" esp_err_t __wrap_esp_netif_receive(esp_netif_t *netif, void *buffer, size_t len, void *eb)
 {
-    if (ledOffUntil && (int32_t)(millis() - ledOffUntil) >= 0)
-    {
+    const esp_err_t result = __real_esp_netif_receive(netif, buffer, len, eb);
+    recordWifiActivity(netif, len, result);
+    return result;
+}
+
+extern "C" esp_err_t __wrap_esp_netif_transmit_wrap(esp_netif_t *netif, void *data, size_t len, void *netstackBuffer)
+{
+    const esp_err_t result = __real_esp_netif_transmit_wrap(netif, data, len, netstackBuffer);
+    recordWifiActivity(netif, len, result);
+    return result;
+}
+#endif
+
+#ifdef LED_PIN
+#ifndef LED_ON_LEVEL
+#define LED_ON_LEVEL LOW
+#endif
+
+static bool ledTimerRunning;
+
+static void ledTimerTick(void *)
+{
+    static constexpr uint32_t ON_MS = 50;
+    static constexpr uint32_t OFF_MS = 50;
+    static uint32_t changedAt;
+    static bool lit;
+    static bool pending;
+
+    pending |= ledActivityPending.exchange(0, std::memory_order_relaxed) != 0;
+    const uint32_t now = millis();
+    const uint32_t elapsed = now - changedAt;
+    if (lit && elapsed >= ON_MS) {
+        lit = false;
+        changedAt = now;
         digitalWrite(LED_PIN, !LED_ON_LEVEL);
-        ledOffUntil = 0;
+    } else if (!lit && pending && elapsed >= OFF_MS) {
+        lit = true;
+        pending = false;
+        changedAt = now;
+        digitalWrite(LED_PIN, LED_ON_LEVEL);
+    }
+}
+
+static void startLedTimer()
+{
+    esp_timer_create_args_t config = {};
+    config.callback = ledTimerTick;
+    config.dispatch_method = ESP_TIMER_TASK;
+    config.name = "wifi_activity_led";
+    config.skip_unhandled_events = true;
+    esp_timer_handle_t timer;
+    esp_err_t result = esp_timer_create(&config, &timer);
+    if (result == ESP_OK) {
+        result = esp_timer_start_periodic(timer, 10000);
+        if (result != ESP_OK) {
+            esp_timer_delete(timer);
+        }
+    }
+    ledTimerRunning = result == ESP_OK;
+    if (!ledTimerRunning) {
+        Serial.printf("LED timer failed: %s\n", esp_err_to_name(result));
     }
 }
 #endif
@@ -209,10 +291,6 @@ static void logHeap(const char *context)
 
 static void logHttpRequest()
 {
-#ifdef LED_PIN
-    ledActivity();
-#endif
-
     const char *method = webServer.method() == HTTP_GET ? "GET" :
                          webServer.method() == HTTP_POST ? "POST" : "OTHER";
 
@@ -938,6 +1016,10 @@ void setup()
 
     Serial.begin(115200);
 
+#ifdef LED_PIN
+    startLedTimer();
+#endif
+
     delay(1000);
 #if USB_DEBUG
     esp_log_set_vprintf(tlsDebugVprintf);
@@ -958,7 +1040,12 @@ void setup()
     Serial.println();
     Serial.println("BOOT");
 
-    if (!LittleFS.begin(false, "/littlefs", 10, "littlefs")) {
+#ifdef S3_LCD
+    s3Lcd::begin(AP_SSID, AP_PASSWORD);
+#endif
+
+    const bool storageReady = LittleFS.begin(false, "/littlefs", 10, "littlefs");
+    if (!storageReady) {
         Serial.println("LittleFS mount failed");
     }
     else {
@@ -973,6 +1060,10 @@ void setup()
 
     // esp_wifi_set_max_tx_power(78);
     WiFi.mode(WIFI_AP);
+
+#if defined(S3_LCD) || defined(LED_PIN)
+    activityInterface.store(esp_netif_get_handle_from_ifkey("WIFI_AP_DEF"), std::memory_order_relaxed);
+#endif
 
     bool configResult = WiFi.softAPConfig(
         AP_IP,
@@ -996,6 +1087,9 @@ void setup()
     );
 
     if (!apResult) {
+#ifdef S3_LCD
+        s3Lcd::showNetwork(IPAddress(), "Wi-Fi failed");
+#endif
         while (true) {
             delay(1000);
         }
@@ -1045,7 +1139,20 @@ void setup()
 
     Serial.println("Starting HTTPS Server");
 
+#ifdef S3_LCD
+    const bool httpsReady = setupHttpsServer();
+    const char *warning = nullptr;
+    if (!storageReady) {
+        warning = "Storage unavailable";
+    } else if (!dnsResult) {
+        warning = "DNS unavailable";
+    } else if (!httpsReady) {
+        warning = "HTTPS unavailable";
+    }
+    s3Lcd::showNetwork(WiFi.softAPIP(), warning);
+#else
     setupHttpsServer();
+#endif
 
     Serial.println("READY");
 }
@@ -1053,10 +1160,15 @@ void setup()
 void loop()
 {
     dnsServer.processNextRequest();
-    webServer.handleClient();
-#ifdef LED_PIN
-    ledUpdate();
+#ifdef S3_LCD
+    s3Lcd::update(lcdActivityPending.exchange(0, std::memory_order_relaxed) != 0);
 #endif
+#ifdef LED_PIN
+    if (!ledTimerRunning) {
+        ledTimerTick(nullptr);
+    }
+#endif
+    webServer.handleClient();
 
     delay(2);
 }

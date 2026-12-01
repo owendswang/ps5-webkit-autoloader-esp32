@@ -13,3 +13,4 @@ __pycache__/
 /*.mini/
 /henloader/
 replace_autoloader_elf.py
+/Dongle-S3-0.96

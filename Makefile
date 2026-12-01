@@ -19,12 +19,12 @@ COMMON_BUILD_DIR := $(BUILD_DIR)/common
 PICO_BUILD_DIR := $(BUILD_DIR)/pico
 S2_BUILD_DIR := $(BUILD_DIR)/s2
 S3_BUILD_DIR := $(BUILD_DIR)/s3
+S3_LCD_BUILD_DIR := $(BUILD_DIR)/s3-lcd
 C3_BUILD_DIR := $(BUILD_DIR)/c3
 ESP8266_BUILD_DIR := $(BUILD_DIR)/8266
 ESP8266_SKETCH_DIR := $(ESP8266_BUILD_DIR)/sketch/esp8266-arduino
 PICO_SKETCH_DIR := $(PICO_BUILD_DIR)/sketch/$(PROJECT_NAME)
 S2_SKETCH_DIR := $(S2_BUILD_DIR)/sketch/$(PROJECT_NAME)
-S3_SKETCH_DIR := $(S3_BUILD_DIR)/sketch/$(PROJECT_NAME)
 C3_SKETCH_DIR := $(C3_BUILD_DIR)/sketch/$(PROJECT_NAME)
 PICO_8M_BUILD_DIR := $(BUILD_DIR)/pico-8m
 PICO_8M_SKETCH_DIR := $(PICO_8M_BUILD_DIR)/sketch/$(PROJECT_NAME)
@@ -62,8 +62,9 @@ S3_USB_OPTIONS := USBMode=default,CDCOnBoot=default
 C3_USB_OPTIONS := CDCOnBoot=default
 endif
 USB_DEBUG_FLAG := -DUSB_DEBUG=$(USB_DEBUG)
+WIFI_ACTIVITY_LINK_FLAGS := -Wl,--wrap=esp_netif_receive,--wrap=esp_netif_transmit_wrap
 ifeq ($(USB_DEBUG),1)
-S2_TLS_DEBUG_LINK := --build-property "compiler.c.elf.extra_flags=-Wl,--wrap=esp_tls_server_session_create"
+S2_TLS_DEBUG_LINK_FLAGS := -Wl,--wrap=esp_tls_server_session_create
 endif
 PICO_FQBN := esp32:esp32:esp32:CPUFreq=240,FlashFreq=40,FlashMode=dio,FlashSize=4M,DebugLevel=$(DEBUG_LEVEL),PSRAM=disabled
 S2_FQBN := esp32:esp32:esp32s2:$(S2_USB_OPTIONS),MSCOnBoot=default,DFUOnBoot=default,UploadMode=default,CPUFreq=240,FlashFreq=40,FlashMode=dio,FlashSize=4M,DebugLevel=$(DEBUG_LEVEL),PSRAM=disabled
@@ -91,9 +92,10 @@ S2_BOOTLOADER := $(S2_BUILD_DIR)/$(PROJECT_NAME).ino.bootloader.bin
 S2_PARTITIONS := $(S2_BUILD_DIR)/$(PROJECT_NAME).ino.partitions.bin
 S2_MERGED := $(S2_BUILD_DIR)/$(PROJECT_NAME).s2.merged.bin
 S3_APP := $(S3_BUILD_DIR)/$(PROJECT_NAME).ino.bin
-S3_BOOTLOADER := $(S3_BUILD_DIR)/$(PROJECT_NAME).ino.bootloader.bin
-S3_PARTITIONS := $(S3_BUILD_DIR)/$(PROJECT_NAME).ino.partitions.bin
 S3_MERGED := $(S3_BUILD_DIR)/$(PROJECT_NAME).s3.merged.bin
+S3_LCD_APP := $(S3_LCD_BUILD_DIR)/$(PROJECT_NAME).ino.bin
+S3_LCD_MERGED := $(S3_LCD_BUILD_DIR)/$(PROJECT_NAME).s3-lcd.merged.bin
+S3_LCD_HEADERS := $(PROJECT_DIR)/s3-lcd.h $(PROJECT_DIR)/s3-lcd-ui.h
 PICO_8M_LITTLEFS_IMAGE := $(PICO_8M_BUILD_DIR)/$(PROJECT_NAME).littlefs.bin
 PICO_8M_APP := $(PICO_8M_OUTPUT_DIR)/$(PROJECT_NAME).ino.bin
 PICO_8M_BOOTLOADER := $(PICO_8M_OUTPUT_DIR)/$(PROJECT_NAME).ino.bootloader.bin
@@ -110,7 +112,7 @@ ESP8266_FLASH_SIZE := 4194304
 ESP8266_LITTLEFS_SIZE := 0x2FA000
 ESP8266_LITTLEFS_OFFSET := 0x100000
 
-.PHONY: all debug debug-s2 pico pico-8m s2 s3 c3 8266 littlefs datadir minimize check check-minimize check-data check-littlefs check-8266 clean FORCE
+.PHONY: all debug debug-s2 pico pico-8m s2 s3 s3-lcd c3 8266 littlefs datadir minimize check check-minimize check-data check-littlefs check-8266 clean FORCE
 
 all: check $(PICO_MERGED) $(S2_MERGED) $(S3_MERGED) $(C3_MERGED)
 	@echo
@@ -134,6 +136,9 @@ s2: check $(S2_MERGED)
 
 s3: check $(S3_MERGED)
 	@ls -lh "$(S3_MERGED)"
+
+s3-lcd: check $(S3_LCD_MERGED)
+	@ls -lh "$(S3_LCD_MERGED)"
 
 c3: check $(C3_MERGED)
 	@ls -lh "$(C3_MERGED)"
@@ -229,6 +234,7 @@ $(PICO_APP): $(PROJECT_DIR)/$(PROJECT_NAME).ino $(SERVER_HEADER) $(PROJECT_DIR)/
 	    $(DNS_LIBRARY_ARG) \
 	    --fqbn "$(PICO_FQBN)" \
 	    --build-property "compiler.cpp.extra_flags=-DLED_PIN=10 -DLED_ON_LEVEL=HIGH" \
+	    --build-property "compiler.c.elf.extra_flags=$(WIFI_ACTIVITY_LINK_FLAGS)" \
 	    --output-dir "$(PICO_BUILD_DIR)" \
 	    --build-property "build.partitions=partitions" \
 	    --build-property "build.filesystem=littlefs" \
@@ -245,7 +251,7 @@ $(S2_APP): $(PROJECT_DIR)/$(PROJECT_NAME).ino $(SERVER_HEADER) $(PROJECT_DIR)/pa
 	    $(DNS_LIBRARY_ARG) \
 	    --fqbn "$(S2_FQBN)" \
 	    --build-property "compiler.cpp.extra_flags=-DLED_PIN=17 $(USB_DEBUG_FLAG)" \
-	    $(S2_TLS_DEBUG_LINK) \
+	    --build-property "compiler.c.elf.extra_flags=$(WIFI_ACTIVITY_LINK_FLAGS) $(S2_TLS_DEBUG_LINK_FLAGS)" \
 	    --output-dir "$(S2_BUILD_DIR)" \
 	    --build-property "build.partitions=partitions" \
 	    --build-property "build.filesystem=littlefs" \
@@ -253,21 +259,28 @@ $(S2_APP): $(PROJECT_DIR)/$(PROJECT_NAME).ino $(SERVER_HEADER) $(PROJECT_DIR)/pa
 	size=$$(stat -c %s "$(S2_APP)")
 	test "$$size" -le "$(APP_PARTITION_SIZE)" || { echo "Error: S2 application exceeds the 1 MB partition: $$size bytes" >&2; exit 1; }
 
-$(S3_APP): $(PROJECT_DIR)/$(PROJECT_NAME).ino $(SERVER_HEADER) $(PROJECT_DIR)/partitions.csv Makefile $(DNS_LIBRARY_STAMP)
-	@rm -rf "$(S3_SKETCH_DIR)"
-	mkdir -p "$(S3_SKETCH_DIR)"
-	cp "$(PROJECT_DIR)/$(PROJECT_NAME).ino" "$(SERVER_HEADER)" "$(S3_SKETCH_DIR)/"
-	cp "$(PROJECT_DIR)/partitions.csv" "$(S3_SKETCH_DIR)/"
+$(S3_LCD_APP): private S3_BOARD_FLAGS := -DS3_LCD
+$(S3_LCD_APP): private S3_BOARD_HEADERS := $(foreach header,$(S3_LCD_HEADERS),"$(header)")
+$(S3_LCD_APP): private S3_BOARD_LINK := --build-property "compiler.c.elf.extra_flags=$(WIFI_ACTIVITY_LINK_FLAGS)"
+$(S3_LCD_APP): $(S3_LCD_HEADERS)
+
+$(S3_APP) $(S3_LCD_APP): $(PROJECT_DIR)/$(PROJECT_NAME).ino $(SERVER_HEADER) $(PROJECT_DIR)/partitions.csv Makefile $(DNS_LIBRARY_STAMP)
+	@sketch_dir="$(@D)/sketch/$(PROJECT_NAME)"
+	rm -rf "$$sketch_dir"
+	mkdir -p "$$sketch_dir"
+	cp "$(PROJECT_DIR)/$(PROJECT_NAME).ino" "$(SERVER_HEADER)" $(S3_BOARD_HEADERS) "$$sketch_dir/"
+	cp "$(PROJECT_DIR)/partitions.csv" "$$sketch_dir/"
 	$(ARDUINO_CLI) compile \
 	    $(DNS_LIBRARY_ARG) \
 	    --fqbn "$(S3_FQBN)" \
-	    --build-property "compiler.cpp.extra_flags=$(USB_DEBUG_FLAG)" \
-	    --output-dir "$(S3_BUILD_DIR)" \
+	    --build-property "compiler.cpp.extra_flags=$(USB_DEBUG_FLAG) $(S3_BOARD_FLAGS)" \
+	    $(S3_BOARD_LINK) \
+	    --output-dir "$(@D)" \
 	    --build-property "build.partitions=partitions" \
 	    --build-property "build.filesystem=littlefs" \
-	    "$(S3_SKETCH_DIR)"
-	size=$$(stat -c %s "$(S3_APP)")
-	test "$$size" -le "$(APP_PARTITION_SIZE)" || { echo "Error: S3 application exceeds the 1 MB partition: $$size bytes" >&2; exit 1; }
+	    "$$sketch_dir"
+	size=$$(stat -c %s "$@")
+	test "$$size" -le "$(APP_PARTITION_SIZE)" || { echo "Error: $(@F) exceeds the 1 MB partition: $$size bytes" >&2; exit 1; }
 
 $(PICO_8M_APP): $(PROJECT_DIR)/$(PROJECT_NAME).ino $(SERVER_HEADER) $(PROJECT_DIR)/partitions-8m.csv Makefile $(DNS_LIBRARY_STAMP)
 	@rm -rf "$(PICO_8M_SKETCH_DIR)" "$(PICO_8M_OUTPUT_DIR)"
@@ -278,6 +291,7 @@ $(PICO_8M_APP): $(PROJECT_DIR)/$(PROJECT_NAME).ino $(SERVER_HEADER) $(PROJECT_DI
 	    $(DNS_LIBRARY_ARG) \
 	    --fqbn "$(PICO_8M_FQBN)" \
 	    --build-property "compiler.cpp.extra_flags=-DLED_PIN=10" \
+	    --build-property "compiler.c.elf.extra_flags=$(WIFI_ACTIVITY_LINK_FLAGS)" \
 	    --output-dir "$(PICO_8M_OUTPUT_DIR)" \
 	    --build-property "build.partitions=partitions" \
 	    --build-property "build.filesystem=littlefs" \
@@ -374,25 +388,28 @@ $(S2_MERGED): $(S2_APP) $(LITTLEFS_IMAGE)
 	fi
 	test "$$(stat -c %s "$(S2_MERGED)")" -eq "$(FLASH_SIZE)"
 
-$(S3_MERGED): $(S3_APP) $(LITTLEFS_IMAGE)
+$(S3_MERGED): $(S3_APP)
+$(S3_LCD_MERGED): $(S3_LCD_APP)
+
+$(S3_MERGED) $(S3_LCD_MERGED): $(LITTLEFS_IMAGE)
 	@python3 "$(ESPTOOL)" \
 	    --chip esp32s3 \
 	    merge_bin \
-	    -o "$(S3_MERGED)" \
+	    -o "$@" \
 	    --flash_mode dio \
 	    --flash_freq 80m \
 	    --flash_size 4MB \
-	    0x0 "$(S3_BOOTLOADER)" \
-	    0x8000 "$(S3_PARTITIONS)" \
-	    0x10000 "$(S3_APP)" \
+	    0x0 "$(@D)/$(PROJECT_NAME).ino.bootloader.bin" \
+	    0x8000 "$(@D)/$(PROJECT_NAME).ino.partitions.bin" \
+	    0x10000 "$(@D)/$(PROJECT_NAME).ino.bin" \
 	    "$(LITTLEFS_OFFSET)" "$(LITTLEFS_IMAGE)"
-	size=$$(stat -c %s "$(S3_MERGED)")
-	test "$$size" -le "$(FLASH_SIZE)" || { echo "Error: S3 image exceeds 4 MB: $$size bytes" >&2; exit 1; }
+	size=$$(stat -c %s "$@")
+	test "$$size" -le "$(FLASH_SIZE)" || { echo "Error: $(@F) exceeds 4 MB: $$size bytes" >&2; exit 1; }
 	if [ "$$size" -lt "$(FLASH_SIZE)" ]; then
 	    padding=$$(($(FLASH_SIZE) - size))
-	    head -c "$$padding" /dev/zero | tr '\000' '\377' >> "$(S3_MERGED)"
+	    head -c "$$padding" /dev/zero | tr '\000' '\377' >> "$@"
 	fi
-	test "$$(stat -c %s "$(S3_MERGED)")" -eq "$(FLASH_SIZE)"
+	test "$$(stat -c %s "$@")" -eq "$(FLASH_SIZE)"
 
 $(C3_MERGED): $(C3_APP) $(LITTLEFS_IMAGE)
 	@python3 "$(ESPTOOL)" \
