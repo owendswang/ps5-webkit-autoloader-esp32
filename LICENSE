@@ -8,6 +8,11 @@ material. slopkit.mod is derived from https://github.com/jordyidk/slopkit,
 which does not currently state a license. Those files remain subject to the
 rights of their respective authors and are not relicensed by this notice.
 
+FatFs R0.16 in libraries/S3FatFs/ is copyright (C) 2022, 2025, ChaN and is
+distributed under the FatFs license. Its copyright notices, redistribution
+condition, and disclaimer are retained in the upstream source files and in
+libraries/S3FatFs/LICENSE.
+
 MIT License
 
 Copyright (c) 2026 esp32-arduino contributors

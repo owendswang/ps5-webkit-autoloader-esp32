@@ -1,7 +1,6 @@
 #pragma once
 
 #include <Arduino.h>
-#include <IPAddress.h>
 #include "driver/spi_master.h"
 #include "esp_wifi.h"
 #include "s3-lcd-ui.h"
@@ -21,6 +20,8 @@ namespace ui = s3LcdUi;
 static constexpr uint8_t COLUMN_OFFSET = 1;
 static constexpr uint8_t ROW_OFFSET = 26;
 static constexpr uint8_t LANDSCAPE_BGR = 0xA8; // MY, MV and BGR, as in the Arduino demo's rotation 1.
+static constexpr uint8_t DISPLAY_OFF = 0x28;
+static constexpr uint8_t DISPLAY_ON = 0x29;
 
 static spi_device_handle_t panel;
 static ui::Band band;
@@ -118,7 +119,7 @@ static bool initializePanel()
         writeCommand(setting.command, setting.data, setting.size);
     }
     delay(10);
-    writeCommand(0x29); // Display on.
+    writeCommand(DISPLAY_ON);
     delay(100);
     return true;
 }
@@ -136,14 +137,17 @@ static void sendRow(int row)
 
 static const char *ssidText;
 static const char *passwordText;
+static const char *titleText;
+static const char *versionText;
 static const char *statusWarning;
 static const char *statusHint = "Starting...";
-static char addressText[16] = "--";
 static uint8_t stationCount;
 static bool paginate;
 static uint32_t lastStationCheck;
+static uint32_t connectedAt;
 static uint32_t lastPageChange;
 static uint32_t fieldPage;
+static int titleOverflow;
 
 static bool refreshStationCount()
 {
@@ -151,23 +155,51 @@ static bool refreshStationCount()
     if (esp_wifi_ap_get_sta_list(&stations) != ESP_OK || stationCount == stations.num) {
         return false;
     }
+    if (stations.num == 0) {
+        fieldPage = 0;
+        lastPageChange = lastStationCheck;
+    } else if (stationCount == 0) {
+        connectedAt = lastStationCheck;
+    }
     stationCount = stations.num;
     statusHint = ui::stationHint(stationCount);
     return true;
 }
 
-static void drawRow(int row, ui::Glow glow = {})
+static int titleOffsetAt(uint32_t now)
 {
+    if (titleOverflow == 0) {
+        return 0;
+    }
+
+    static constexpr uint32_t END_PAUSE_MS = 900;
+    static constexpr uint32_t SCROLL_MS_PER_PIXEL = 40;
+    const uint32_t halfCycle = END_PAUSE_MS + titleOverflow * SCROLL_MS_PER_PIXEL;
+    const uint32_t timeInCycle = (now - connectedAt) % (2 * halfCycle);
+    const uint32_t timeInHalf = timeInCycle % halfCycle;
+    const int distance = timeInHalf < END_PAUSE_MS ? 0 : (timeInHalf - END_PAUSE_MS) / SCROLL_MS_PER_PIXEL;
+    return timeInCycle < halfCycle ? distance : titleOverflow - distance;
+}
+
+static void drawRow(int row, ui::Glow glow = {}, int titleOffset = 0)
+{
+    const bool connected = stationCount > 0;
     ui::drawBackground(band, glow);
     switch (row) {
         case 0:
-            ui::drawField(band, addressText, ui::BROWSER_ICON, 0);
+            ui::drawField(band, connected ? "Connected" : "Hotspot",
+                          connected ? ui::WIFI_ICON : ui::HOST_ICON, 0);
             break;
         case 1:
-            ui::drawField(band, ssidText, ui::WIFI_ICON, fieldPage);
+            if (connected) {
+                ui::drawTitle(band, titleText, titleOffset);
+            } else {
+                ui::drawField(band, ssidText, ui::WIFI_ICON, fieldPage);
+            }
             break;
         case 2:
-            ui::drawField(band, passwordText, ui::LOCK_ICON, fieldPage);
+            ui::drawField(band, connected ? versionText : passwordText,
+                          connected ? ui::VERSION_ICON : ui::LOCK_ICON, connected ? 0 : fieldPage);
             break;
         case 3:
             ui::drawFooter(band, statusWarning ? statusWarning : statusHint,
@@ -177,7 +209,14 @@ static void drawRow(int row, ui::Glow glow = {})
     sendRow(row);
 }
 
-static void begin(const char *ssid, const char *password)
+static void drawScreen()
+{
+    for (int row = 0; row < ui::ROW_COUNT; ++row) {
+        drawRow(row);
+    }
+}
+
+static void begin(const char *ssid, const char *password, const char *title, const char *version)
 {
     pinMode(BACKLIGHT_PIN, OUTPUT);
     digitalWrite(BACKLIGHT_PIN, LOW);
@@ -187,28 +226,26 @@ static void begin(const char *ssid, const char *password)
 
     ssidText = ssid;
     passwordText = (password && *password) ? password : "Open network";
+    titleText = title;
+    versionText = version;
+    const int titleWidth = int(strlen(title)) * ui::GLYPH_WIDTH * ui::TITLE_SCALE;
+    titleOverflow = titleWidth > ui::TEXT_WIDTH ? titleWidth - ui::TEXT_WIDTH : 0;
     paginate = ui::fieldPages(ssidText) > 1 || ui::fieldPages(passwordText) > 1;
     lastPageChange = millis();
-    for (int row = 0; row < ui::ROW_COUNT; ++row) {
-        drawRow(row);
-    }
+    drawScreen();
     digitalWrite(BACKLIGHT_PIN, HIGH);
 }
 
-static void showNetwork(IPAddress address, const char *warning)
+static void showNetwork(const char *warning)
 {
     if (!panel) {
         return;
-    }
-    if (address != IPAddress()) {
-        address.toString().toCharArray(addressText, sizeof(addressText));
     }
     statusWarning = warning;
     lastStationCheck = millis();
     refreshStationCount();
     statusHint = ui::stationHint(stationCount);
-    drawRow(0);
-    drawRow(ui::ROW_COUNT - 1);
+    drawScreen();
 }
 
 static void update(bool wifiActivity)
@@ -217,6 +254,7 @@ static void update(bool wifiActivity)
         return;
     }
 
+    static constexpr uint32_t DISPLAY_TIMEOUT_MS = 5 * 60 * 1000;
     static constexpr uint32_t FRAME_MS = 100;
     static constexpr uint32_t MS_PER_PIXEL = 8;
     static constexpr uint32_t WAVE_PERIOD_MS = MS_PER_PIXEL * ui::WAVE_SPACING;
@@ -227,10 +265,40 @@ static void update(bool wifiActivity)
     static uint32_t lastActivityAt;
     static uint32_t lastFrameAt;
     static bool redraw;
+    static bool screenOff;
     static int nextRow = ui::ROW_COUNT;
     static ui::Glow frameGlow;
+    static int frameTitleOffset;
 
     const uint32_t now = millis();
+    if (now - lastStationCheck >= 500) {
+        lastStationCheck = now;
+        if (refreshStationCount()) {
+            redraw = true;
+        }
+    }
+
+    if (stationCount != 0 && (screenOff || now - connectedAt >= DISPLAY_TIMEOUT_MS)) {
+        if (!screenOff) {
+            digitalWrite(BACKLIGHT_PIN, LOW);
+            writeCommand(DISPLAY_OFF);
+            screenOff = true;
+            waveSlots = 0;
+            frameGlow = {};
+            frameTitleOffset = 0;
+            nextRow = ui::ROW_COUNT;
+        }
+        return;
+    }
+    if (screenOff) {
+        drawScreen();
+        writeCommand(DISPLAY_ON);
+        digitalWrite(BACKLIGHT_PIN, HIGH);
+        screenOff = false;
+        redraw = false;
+        return;
+    }
+
     if (wifiActivity) {
         lastActivityAt = now;
     }
@@ -248,29 +316,31 @@ static void update(bool wifiActivity)
         slotStartedAt = now;
         waveSlots = 1;
     }
-    if (paginate && now - lastPageChange >= 3000) {
+    if (stationCount == 0 && paginate && now - lastPageChange >= 3000) {
         lastPageChange = now;
         ++fieldPage;
         redraw = true;
     }
 
-    if (now - lastStationCheck >= 500) {
-        lastStationCheck = now;
-        if (refreshStationCount()) {
-            redraw = true;
-        }
-    }
-
     const bool moving = waveSlots != 0 || frameGlow.slots != 0;
-    if (nextRow == ui::ROW_COUNT && (redraw || (moving && now - lastFrameAt >= FRAME_MS))) {
-        lastFrameAt = now;
-        nextRow = 0;
-        redraw = false;
-        frameGlow = {waveSlots == 0 ? 0 : int((now - slotStartedAt) / MS_PER_PIXEL), waveSlots};
+    const bool frameDue = now - lastFrameAt >= FRAME_MS;
+    if (nextRow == ui::ROW_COUNT && (redraw || frameDue)) {
+        const int titleOffset = stationCount == 0 ? 0 : titleOffsetAt(now);
+        if (moving || redraw) {
+            lastFrameAt = now;
+            nextRow = 0;
+            redraw = false;
+            frameGlow = {waveSlots == 0 ? 0 : int((now - slotStartedAt) / MS_PER_PIXEL), waveSlots};
+            frameTitleOffset = titleOffset;
+        } else if (titleOffset != frameTitleOffset) {
+            lastFrameAt = now;
+            frameTitleOffset = titleOffset;
+            drawRow(1, frameGlow, frameTitleOffset);
+        }
     }
     // Let the main loop service DNS and HTTP between the scan bands of each frame.
     if (nextRow < ui::ROW_COUNT) {
-        drawRow(nextRow++, frameGlow);
+        drawRow(nextRow++, frameGlow, frameTitleOffset);
     }
 }
 } // namespace s3Lcd

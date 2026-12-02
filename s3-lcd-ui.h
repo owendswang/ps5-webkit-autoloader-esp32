@@ -21,6 +21,7 @@ static constexpr int TEXT_X = 27;
 static constexpr int TEXT_WIDTH = 125;
 static constexpr int GLYPH_WIDTH = 5;
 static constexpr int GLYPH_HEIGHT = 7;
+static constexpr int TITLE_SCALE = 2;
 
 static constexpr uint16_t rgb565(int r, int g, int b)
 {
@@ -136,7 +137,7 @@ static constexpr uint8_t FONT[][GLYPH_HEIGHT] = {
 
 static_assert(sizeof(FONT) / sizeof(FONT[0]) == 95, "Printable ASCII font table is incomplete");
 
-static constexpr uint16_t BROWSER_ICON[] = {
+static constexpr uint16_t HOST_ICON[] = {
     0b01111111110,
     0b10000000001,
     0b10101000001,
@@ -178,6 +179,20 @@ static constexpr uint16_t LOCK_ICON[] = {
     0b00111111100,
 };
 
+static constexpr uint16_t VERSION_ICON[] = {
+    0b00000000000,
+    0b01111110000,
+    0b10000001000,
+    0b10100000100,
+    0b10000000010,
+    0b01100000001,
+    0b00010000010,
+    0b00001000100,
+    0b00000101000,
+    0b00000010000,
+    0b00000000000,
+};
+
 static constexpr uint16_t CLIENTS_ICON[] = {
     0b00000000000,
     0b00100000100,
@@ -214,17 +229,25 @@ struct Band
 
     void text(int x, int y, const char *value, int scale, uint16_t color, int right = TEXT_X + TEXT_WIDTH)
     {
-        for (int i = 0; value[i] && x + GLYPH_WIDTH * scale <= right; ++i) {
+        const int advance = GLYPH_WIDTH * scale;
+        for (int i = 0; value[i] && x < right; ++i, x += advance) {
+            if (x + advance <= TEXT_X) {
+                continue;
+            }
             const unsigned char c = value[i];
             const uint8_t *glyph = FONT[(c >= ' ' && c <= '~' ? c : '?') - ' '];
             for (int row = 0; row < GLYPH_HEIGHT; ++row) {
                 for (int column = 0; column < GLYPH_WIDTH; ++column) {
                     if (glyph[row] & (0x80 >> column)) {
-                        rect(x + column * scale, y + row * scale, scale, scale, color);
+                        const int glyphX = x + column * scale;
+                        const int left = glyphX < TEXT_X ? TEXT_X : glyphX;
+                        const int end = glyphX + scale < right ? glyphX + scale : right;
+                        if (left < end) {
+                            rect(left, y + row * scale, end - left, scale, color);
+                        }
                     }
                 }
             }
-            x += GLYPH_WIDTH * scale;
         }
     }
 
@@ -303,7 +326,14 @@ static void drawField(Band &band, const char *value, const uint16_t (&icon)[11],
 
 static constexpr const char *stationHint(uint8_t count)
 {
-    return count > 0 ? "Open in browser" : "Join Wi-Fi";
+    return count > 0 ? "Devices online" : "Join Wi-Fi";
+}
+
+static void drawTitle(Band &band, const char *title, int offset)
+{
+    band.icon(9, 4, HOST_ICON);
+    band.text(TEXT_X - offset, (ROW_HEIGHT - GLYPH_HEIGHT * TITLE_SCALE) / 2,
+              title, TITLE_SCALE, TEXT);
 }
 
 static void drawFooter(Band &band, const char *hint, bool warning, uint8_t stations)

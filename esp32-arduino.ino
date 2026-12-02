@@ -14,6 +14,11 @@
 #include "s3-lcd.h"
 #endif
 
+#ifdef S3_SD
+#include "s3-sd.h"
+#include <StreamString.h>
+#endif
+
 #if defined(S3_LCD) || defined(LED_PIN)
 #include <atomic>
 #include "esp_netif.h"
@@ -358,7 +363,7 @@ static bool isRegularFile(File &file)
     return file && !file.isDirectory();
 }
 
-static String buildDynamicManifest(File &file)
+static String buildDynamicManifest(Stream &file)
 {
     // The signature must remain first; only version comments are replaced.
     String manifest = file.readStringUntil('\n');
@@ -380,9 +385,149 @@ static String buildDynamicManifest(File &file)
         manifest += '\n';
     }
 
-    Serial.printf("[MANIFEST] %s version=%s\n", file.name(), manifestVersion);
+    Serial.printf("[MANIFEST] version=%s\n", manifestVersion);
     return manifest;
 }
+
+#ifdef S3_SD
+static bool sdRequestPath(String &path)
+{
+    if (path.startsWith(PAYLOAD_MIRROR_PREFIX))
+        path = "/" + path.substring(strlen(PAYLOAD_MIRROR_PREFIX));
+    else if (path.startsWith(PAYLOAD_LOCAL_PREFIX))
+        path = "/" + path.substring(strlen(PAYLOAD_LOCAL_PREFIX));
+    else
+        return false;
+    return true;
+}
+
+static int openSdFile(String &path, s3Sd::File &file, bool &gzip)
+{
+    // Keep requests inside this card's root and reject alternate FAT drives.
+    if (path.indexOf(':') >= 0 || path.indexOf('\\') >= 0 ||
+        path.indexOf("/../") >= 0 || path.endsWith("/..") ||
+        path.indexOf("/./") >= 0 || path.endsWith("/."))
+        return 400;
+    if (path.endsWith("/"))
+        path += "index.html";
+    int status = 404;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        if (getMimeType(path) != "text/cache-manifest") {
+            status = s3Sd::open(path + ".gz", file);
+            if (status == 200) {
+                gzip = true;
+                return status;
+            }
+            if (status != 404)
+                return status;
+        }
+        status = s3Sd::open(path, file);
+        if (status != 404)
+            return status;
+        path += "/index.html";
+    }
+    return status;
+}
+
+static bool sdManifest(s3Sd::File &file, String &manifest)
+{
+    StreamString contents;
+    if (file.size > UINT32_MAX || !contents.reserve(size_t(file.size)))
+        return false;
+    char buffer[1024];
+    while (file.position < file.size) {
+        int length = s3Sd::read(file, buffer, sizeof(buffer));
+        if (length <= 0 || contents.write(reinterpret_cast<uint8_t *>(buffer), length) != size_t(length))
+            return false;
+    }
+    manifest = buildDynamicManifest(contents);
+    return true;
+}
+
+static esp_err_t serveSdHttps(httpd_req_t *req, String path)
+{
+    s3Sd::File file;
+    bool gzip = false;
+    int status = openSdFile(path, file, gzip);
+    char buffer[1024];
+    int length = status == 200 ? s3Sd::read(file, buffer, sizeof(buffer)) : -1;
+    if (status == 200 && length < 0)
+        status = 503;
+    setHttpsNoCacheHeaders(req);
+    if (status != 200) {
+        httpd_resp_set_status(req, status == 404 ? "404 Not Found" : status == 400 ? "400 Bad Request" : "503 Service Unavailable");
+        return httpd_resp_send(req, "SD file unavailable", HTTPD_RESP_USE_STRLEN);
+    }
+    if (getMimeType(path) == "text/cache-manifest") {
+        file.position = 0;
+        String manifest;
+        if (!sdManifest(file, manifest)) {
+            httpd_resp_set_status(req, "503 Service Unavailable");
+            return httpd_resp_send(req, "SD file changed or read failed", HTTPD_RESP_USE_STRLEN);
+        }
+        httpd_resp_set_type(req, "text/cache-manifest; charset=utf-8");
+        return httpd_resp_send(req, manifest.c_str(), manifest.length());
+    }
+    httpd_resp_set_type(req, getMimeType(path).c_str());
+    if (gzip)
+        httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+    while (length > 0) {
+        if (httpd_resp_send_chunk(req, buffer, length) != ESP_OK)
+            return ESP_FAIL;
+        length = s3Sd::read(file, buffer, sizeof(buffer));
+    }
+    // After headers have been sent, closing without a final chunk signals failure.
+    if (length < 0)
+        return ESP_FAIL;
+    return httpd_resp_send_chunk(req, nullptr, 0);
+}
+
+static void serveSdHttp(String path)
+{
+    s3Sd::File file;
+    bool gzip = false;
+    int status = openSdFile(path, file, gzip);
+    char buffer[1024];
+    int length = status == 200 ? s3Sd::read(file, buffer, sizeof(buffer)) : -1;
+    if (status == 200 && length < 0)
+        status = 503;
+    setHttpNoCacheHeaders();
+    if (status != 200) {
+        webServer.send(status, "text/plain", "SD file unavailable");
+        return;
+    }
+    if (getMimeType(path) == "text/cache-manifest") {
+        file.position = 0;
+        String manifest;
+        if (sdManifest(file, manifest))
+            webServer.send(200, "text/cache-manifest; charset=utf-8", manifest);
+        else
+            webServer.send(503, "text/plain", "SD file changed or read failed");
+        return;
+    }
+    if (gzip)
+        webServer.sendHeader("Content-Encoding", "gzip");
+    const bool chunked = file.size > SIZE_MAX;
+    webServer.setContentLength(chunked ? CONTENT_LENGTH_UNKNOWN : size_t(file.size));
+    webServer.send(200, getMimeType(path), "");
+    auto client = webServer.client();
+    while (length > 0) {
+        if (chunked) {
+            webServer.sendContent(buffer, length);
+            if (!client.connected())
+                return;
+        } else if (client.write(reinterpret_cast<uint8_t *>(buffer), length) != size_t(length)) {
+            client.stop();
+            return;
+        }
+        length = s3Sd::read(file, buffer, sizeof(buffer));
+    }
+    if (length < 0)
+        client.stop();
+    else if (chunked)
+        webServer.sendContent("", 0);
+}
+#endif
 
 esp_err_t httpsFileHandler(httpd_req_t *req)
 {
@@ -403,6 +548,11 @@ esp_err_t httpsFileHandler(httpd_req_t *req)
         Serial.printf("[HTTPS] UA: %s\n", buf);
 
     String path = normalizePath(req->uri);
+
+#ifdef S3_SD
+    if (sdRequestPath(path))
+        return serveSdHttps(req, path);
+#endif
 
     if (path.startsWith(PAYLOAD_MIRROR_PREFIX))
     {
@@ -824,6 +974,13 @@ void httpFileHandler()
         return;
     }
 
+#ifdef S3_SD
+    if (sdRequestPath(path)) {
+        serveSdHttp(path);
+        return;
+    }
+#endif
+
     if (path.startsWith(PAYLOAD_MIRROR_PREFIX))
     {
         String originalPath = path;
@@ -1041,7 +1198,11 @@ void setup()
     Serial.println("BOOT");
 
 #ifdef S3_LCD
-    s3Lcd::begin(AP_SSID, AP_PASSWORD);
+    s3Lcd::begin(AP_SSID, AP_PASSWORD, "WebKit Autoloader", "v0.8.4-0");
+#endif
+
+#ifdef S3_SD
+    s3Sd::begin();
 #endif
 
     const bool storageReady = LittleFS.begin(false, "/littlefs", 10, "littlefs");
@@ -1088,7 +1249,7 @@ void setup()
 
     if (!apResult) {
 #ifdef S3_LCD
-        s3Lcd::showNetwork(IPAddress(), "Wi-Fi failed");
+        s3Lcd::showNetwork("Wi-Fi failed");
 #endif
         while (true) {
             delay(1000);
@@ -1149,7 +1310,7 @@ void setup()
     } else if (!httpsReady) {
         warning = "HTTPS unavailable";
     }
-    s3Lcd::showNetwork(WiFi.softAPIP(), warning);
+    s3Lcd::showNetwork(warning);
 #else
     setupHttpsServer();
 #endif

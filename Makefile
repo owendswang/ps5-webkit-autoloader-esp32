@@ -20,6 +20,18 @@ PICO_BUILD_DIR := $(BUILD_DIR)/pico
 S2_BUILD_DIR := $(BUILD_DIR)/s2
 S3_BUILD_DIR := $(BUILD_DIR)/s3
 S3_LCD_BUILD_DIR := $(BUILD_DIR)/s3-lcd
+USB_DEBUG ?= 0
+SD_USB_MSC ?= 1
+ifeq ($(SD_USB_MSC),0)
+S3_SD_SUFFIX := -no-usb
+else ifneq ($(SD_USB_MSC),1)
+$(error SD_USB_MSC must be 0 or 1)
+endif
+ifeq ($(USB_DEBUG),1)
+S3_SD_SUFFIX := $(S3_SD_SUFFIX)-debug
+endif
+S3_SD_BUILD_DIR := $(BUILD_DIR)/s3-sd$(S3_SD_SUFFIX)
+S3_LCD_SD_BUILD_DIR := $(BUILD_DIR)/s3-lcd-sd$(S3_SD_SUFFIX)
 C3_BUILD_DIR := $(BUILD_DIR)/c3
 ESP8266_BUILD_DIR := $(BUILD_DIR)/8266
 ESP8266_SKETCH_DIR := $(ESP8266_BUILD_DIR)/sketch/esp8266-arduino
@@ -49,7 +61,6 @@ PARTITION_TOOL := $(CORE_DIR)/tools/gen_esp32part.py
 #LITTLEFS_TOOL := $(shell find "$(ARDUINO_ROOT)/tools" -name mklittlefs -type f 2>/dev/null | head -n1)
 LITTLEFS_TOOL := $(PROJECT_DIR)/mklittlefs/mklittlefs
 
-USB_DEBUG ?= 0
 ifeq ($(USB_DEBUG),1)
 DEBUG_LEVEL := verbose
 S2_USB_OPTIONS := CDCOnBoot=cdc
@@ -96,6 +107,13 @@ S3_MERGED := $(S3_BUILD_DIR)/$(PROJECT_NAME).s3.merged.bin
 S3_LCD_APP := $(S3_LCD_BUILD_DIR)/$(PROJECT_NAME).ino.bin
 S3_LCD_MERGED := $(S3_LCD_BUILD_DIR)/$(PROJECT_NAME).s3-lcd.merged.bin
 S3_LCD_HEADERS := $(PROJECT_DIR)/s3-lcd.h $(PROJECT_DIR)/s3-lcd-ui.h
+S3_SD_APP := $(S3_SD_BUILD_DIR)/$(PROJECT_NAME).ino.bin
+S3_SD_MERGED := $(S3_SD_BUILD_DIR)/$(PROJECT_NAME).s3-sd.merged.bin
+S3_LCD_SD_APP := $(S3_LCD_SD_BUILD_DIR)/$(PROJECT_NAME).ino.bin
+S3_LCD_SD_MERGED := $(S3_LCD_SD_BUILD_DIR)/$(PROJECT_NAME).s3-lcd-sd.merged.bin
+S3_SD_HEADER := $(PROJECT_DIR)/s3-sd.h
+S3_FATFS_DIR := $(PROJECT_DIR)/libraries/S3FatFs
+S3_FATFS_FILES := $(wildcard $(S3_FATFS_DIR)/src/*) $(S3_FATFS_DIR)/library.properties
 PICO_8M_LITTLEFS_IMAGE := $(PICO_8M_BUILD_DIR)/$(PROJECT_NAME).littlefs.bin
 PICO_8M_APP := $(PICO_8M_OUTPUT_DIR)/$(PROJECT_NAME).ino.bin
 PICO_8M_BOOTLOADER := $(PICO_8M_OUTPUT_DIR)/$(PROJECT_NAME).ino.bootloader.bin
@@ -112,7 +130,7 @@ ESP8266_FLASH_SIZE := 4194304
 ESP8266_LITTLEFS_SIZE := 0x2FA000
 ESP8266_LITTLEFS_OFFSET := 0x100000
 
-.PHONY: all debug debug-s2 pico pico-8m s2 s3 s3-lcd c3 8266 littlefs datadir minimize check check-minimize check-data check-littlefs check-8266 clean FORCE
+.PHONY: all debug debug-s2 pico pico-8m s2 s3 s3-lcd s3-sd s3-lcd-sd c3 8266 littlefs datadir minimize check check-minimize check-data check-littlefs check-8266 clean FORCE
 
 all: check $(PICO_MERGED) $(S2_MERGED) $(S3_MERGED) $(C3_MERGED)
 	@echo
@@ -139,6 +157,12 @@ s3: check $(S3_MERGED)
 
 s3-lcd: check $(S3_LCD_MERGED)
 	@ls -lh "$(S3_LCD_MERGED)"
+
+s3-sd: check $(S3_SD_MERGED)
+	@ls -lh "$(S3_SD_MERGED)"
+
+s3-lcd-sd: check $(S3_LCD_SD_MERGED)
+	@ls -lh "$(S3_LCD_SD_MERGED)"
 
 c3: check $(C3_MERGED)
 	@ls -lh "$(C3_MERGED)"
@@ -259,12 +283,17 @@ $(S2_APP): $(PROJECT_DIR)/$(PROJECT_NAME).ino $(SERVER_HEADER) $(PROJECT_DIR)/pa
 	size=$$(stat -c %s "$(S2_APP)")
 	test "$$size" -le "$(APP_PARTITION_SIZE)" || { echo "Error: S2 application exceeds the 1 MB partition: $$size bytes" >&2; exit 1; }
 
-$(S3_LCD_APP): private S3_BOARD_FLAGS := -DS3_LCD
-$(S3_LCD_APP): private S3_BOARD_HEADERS := $(foreach header,$(S3_LCD_HEADERS),"$(header)")
-$(S3_LCD_APP): private S3_BOARD_LINK := --build-property "compiler.c.elf.extra_flags=$(WIFI_ACTIVITY_LINK_FLAGS)"
-$(S3_LCD_APP): $(S3_LCD_HEADERS)
+$(S3_LCD_APP) $(S3_LCD_SD_APP): private S3_BOARD_FLAGS += -DS3_LCD
+$(S3_LCD_APP) $(S3_LCD_SD_APP): private S3_BOARD_HEADERS += $(foreach header,$(S3_LCD_HEADERS),"$(header)")
+$(S3_LCD_APP) $(S3_LCD_SD_APP): private S3_BOARD_LINK := --build-property "compiler.c.elf.extra_flags=$(WIFI_ACTIVITY_LINK_FLAGS)"
+$(S3_LCD_APP) $(S3_LCD_SD_APP): $(S3_LCD_HEADERS)
 
-$(S3_APP) $(S3_LCD_APP): $(PROJECT_DIR)/$(PROJECT_NAME).ino $(SERVER_HEADER) $(PROJECT_DIR)/partitions.csv Makefile $(DNS_LIBRARY_STAMP)
+$(S3_SD_APP) $(S3_LCD_SD_APP): private S3_BOARD_FLAGS += -DS3_SD -DSD_USB_MSC=$(SD_USB_MSC)
+$(S3_SD_APP) $(S3_LCD_SD_APP): private S3_BOARD_HEADERS += "$(S3_SD_HEADER)"
+$(S3_SD_APP) $(S3_LCD_SD_APP): private S3_BOARD_LIBRARIES := --library "$(S3_FATFS_DIR)"
+$(S3_SD_APP) $(S3_LCD_SD_APP): $(S3_SD_HEADER) $(S3_FATFS_FILES)
+
+$(S3_APP) $(S3_LCD_APP) $(S3_SD_APP) $(S3_LCD_SD_APP): $(PROJECT_DIR)/$(PROJECT_NAME).ino $(SERVER_HEADER) $(PROJECT_DIR)/partitions.csv Makefile $(DNS_LIBRARY_STAMP)
 	@sketch_dir="$(@D)/sketch/$(PROJECT_NAME)"
 	rm -rf "$$sketch_dir"
 	mkdir -p "$$sketch_dir"
@@ -273,6 +302,7 @@ $(S3_APP) $(S3_LCD_APP): $(PROJECT_DIR)/$(PROJECT_NAME).ino $(SERVER_HEADER) $(P
 	$(ARDUINO_CLI) compile \
 	    $(DNS_LIBRARY_ARG) \
 	    --fqbn "$(S3_FQBN)" \
+	    $(S3_BOARD_LIBRARIES) \
 	    --build-property "compiler.cpp.extra_flags=$(USB_DEBUG_FLAG) $(S3_BOARD_FLAGS)" \
 	    $(S3_BOARD_LINK) \
 	    --output-dir "$(@D)" \
@@ -390,8 +420,10 @@ $(S2_MERGED): $(S2_APP) $(LITTLEFS_IMAGE)
 
 $(S3_MERGED): $(S3_APP)
 $(S3_LCD_MERGED): $(S3_LCD_APP)
+$(S3_SD_MERGED): $(S3_SD_APP)
+$(S3_LCD_SD_MERGED): $(S3_LCD_SD_APP)
 
-$(S3_MERGED) $(S3_LCD_MERGED): $(LITTLEFS_IMAGE)
+$(S3_MERGED) $(S3_LCD_MERGED) $(S3_SD_MERGED) $(S3_LCD_SD_MERGED): $(LITTLEFS_IMAGE)
 	@python3 "$(ESPTOOL)" \
 	    --chip esp32s3 \
 	    merge_bin \

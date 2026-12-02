@@ -81,6 +81,7 @@ is not written to flash. Manifests remain uncompressed in LittleFS.
 - [jordyidk/slopkit](https://github.com/jordyidk/slopkit)
 - [ntfargo/Relapse-Exploit](https://github.com/ntfargo/Relapse-Exploit)
 - [ufm42/wobkot](https://github.com/ufm42/wobkot)
+- [ChaN/FatFs R0.16](https://elm-chan.org/fsw/ff/)
 
 Credit also belongs to all projects, researchers, and developers referenced by these upstream projects.
 
