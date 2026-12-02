@@ -569,7 +569,7 @@ void setup()
     Serial.println("BOOT");
 
 #ifdef S3_LCD
-    s3Lcd::begin(AP_SSID, AP_PASSWORD);
+    s3Lcd::begin(AP_SSID, AP_PASSWORD, "PS4 Host", "v1.5.0");
 #endif
 
     const bool storageReady = LittleFS.begin(false, "/littlefs", 10, "littlefs");
@@ -616,7 +616,7 @@ void setup()
 
     if (!apResult) {
 #ifdef S3_LCD
-        s3Lcd::showNetwork(IPAddress(), "Wi-Fi failed");
+        s3Lcd::showNetwork("Wi-Fi failed");
 #endif
         while (true) {
             delay(1000);
@@ -672,7 +672,7 @@ void setup()
     } else if (!dnsResult) {
         warning = "DNS unavailable";
     }
-    s3Lcd::showNetwork(WiFi.softAPIP(), warning);
+    s3Lcd::showNetwork(warning);
 #endif
 
     Serial.println("READY");
