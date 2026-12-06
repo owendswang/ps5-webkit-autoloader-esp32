@@ -2,10 +2,11 @@
 
 Offline PS4 exploit host for ESP32 boards. Web files are stored in LittleFS, minimized and served with gzip compression. No PSRAM is required.
 
-The web interface is based on [ps4-psx8-pulse](https://github.com/owendswang/ps4-psx8-pulse),  [rawgame4](https://rawgame4.github.io/) and [raw13g](https://raw13g.github.io).
+The web interface is based on [ps4-psx8-pulse](https://github.com/owendswang/ps4-psx8-pulse), [rawgame4](https://rawgame4.github.io/), [raw13g](https://raw13g.github.io) and [wobkot](https://github.com/ufm42/wobkot).
 
 ## Supported Firmware Version
 
+- 9.00 - 14.02
 - 12.00 - 14.02
 - 13.02 - 13.52
 - 11.50 - 13.00 except 11.52
@@ -17,7 +18,7 @@ The web interface is based on [ps4-psx8-pulse](https://github.com/owendswang/ps4
 
 ## Usage
 
-1. [Download](/releases) and Flash the appropriate firmware for your device model with [`Flash Download Tool`](https://docs.espressif.com/projects/esp-test-tools/en/latest/esp32/production_stage/tools/flash_download_tool.html) or [`Online ESP Tool`](https://espressif.github.io/esptool-js/).
+1. Flash it online at [ Web Flasher ](https://owendswang.github.io/ps5-webkit-autoloader-esp32). Or [download](/releases) and flash the appropriate firmware for your device model with [`Flash Download Tool`](https://docs.espressif.com/projects/esp-test-tools/en/latest/esp32/production_stage/tools/flash_download_tool.html) or [`Online ESP Tool`](https://espressif.github.io/esptool-js/).
 2. Plug the ESP32 into the USB port of PS4 or any other nearby. It only needs power supply and shouldn't be too far for Wi-Fi connection.
 2. Connect the PS4 to Wi-Fi:
    - SSID: `ESP32_PORTAL`
