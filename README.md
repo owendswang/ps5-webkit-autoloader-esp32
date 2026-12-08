@@ -6,10 +6,7 @@ The web content in `autoloader/` is based on a modified version of [`ps5-webkit-
 
 ## Firmware Version Supports
 
-- poops        7.00 - 12.00
 - relapse      3.00 - 13.60
-
-If it supports both methods, it would use 'relapse' with an active network connection detected and poops without one.
 
 ## Usage
 
@@ -22,7 +19,7 @@ If it supports both methods, it would use 'relapse' with an active network conne
 
 After a successful installation, the web content is cached on the PS5. On subsequent boots, launch **WebKit Autoloader** directly from the Media section.
 
-A network connection is still **REQUIRED** to complete the `Relapse` exploit process, as the exploit method relies on the PS5 having an active network interface and IP address. Internet access itself is not required. `Poops` method doesn't need that.
+A network connection is **NOT required** to complete the `Relapse` exploit process anymore since v0.9.0.
 
 If an attempt fails, follow the on-screen instruction to reboot and try again. If the console freezes, crashes, or powers off, turn it back on and retry. Use this project at your own risk.
 
