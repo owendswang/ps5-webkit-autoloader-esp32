@@ -18,6 +18,7 @@ export function initFlashCounts() {
   const states = { PS5: 'loading', PS4: 'loading' }
   const revisions = { PS5: 0, PS4: 0 }
   const lastReports = { PS5: 0, PS4: 0 }
+  let refreshing = false
   const canReport = location.origin === 'https://owendswang.github.io'
     && location.pathname.startsWith('/ps5-webkit-autoloader-esp32/')
 
@@ -26,10 +27,15 @@ export function initFlashCounts() {
     const fullFormat = new Intl.NumberFormat(document.documentElement.lang, { useGrouping: true })
     for (const platform of platforms) {
       const value = values[platform]
-      outputs[platform].textContent = value === null ? '—' : format.format(value)
+      outputs[platform].textContent = value === null ? (states[platform] === 'error' ? '—' : '')
+        : value < 1000000 ? fullFormat.format(value) : format.format(value)
       outputs[platform].title = t(states[platform] === 'loading' ? 'Loading counts…'
         : states[platform] === 'error' ? 'Count temporarily unavailable' : 'Reported successful flashes: {count}', { count: fullFormat.format(value ?? 0) })
       outputs[platform].setAttribute('aria-label', `${platform}: ${outputs[platform].title}`)
+      const control = outputs[platform].closest<HTMLElement>('.flash-count')!
+      control.setAttribute('aria-busy', String(refreshing))
+      control.setAttribute('aria-disabled', String(refreshing))
+      control.setAttribute('aria-label', `${platform}: ${outputs[platform].title}. ${t('Refresh PS5 and PS4 counts')}`)
     }
   }
 
@@ -48,7 +54,7 @@ export function initFlashCounts() {
   }
 
   async function load(platform: Platform) {
-    const revision = revisions[platform]
+    const revision = ++revisions[platform]
     try {
       const value = await request(platform, 'get')
       if (revision !== revisions[platform]) return
@@ -57,8 +63,22 @@ export function initFlashCounts() {
     } catch {
       if (revision !== revisions[platform]) return
       states[platform] = 'error'
+      values[platform] = null
     }
     render()
+  }
+
+  async function refresh() {
+    if (refreshing) return
+    refreshing = true
+    platforms.forEach(platform => { states[platform] = 'loading' })
+    render()
+    try {
+      await Promise.all(platforms.map(load))
+    } finally {
+      refreshing = false
+      render()
+    }
   }
 
   async function report(platform: Platform) {
@@ -78,12 +98,22 @@ export function initFlashCounts() {
       states[platform] = 'error'
       values[platform] = null
     }
+    // Ignore refreshes that started before this write finished.
+    revisions[platform]++
     render()
   }
 
   window.addEventListener('flasher:language', render)
-  render()
-  platforms.forEach(platform => { void load(platform) })
+  platforms.forEach(platform => {
+    const control = outputs[platform].closest<HTMLElement>('.flash-count')!
+    control.addEventListener('click', refresh)
+    control.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return
+      event.preventDefault()
+      void refresh()
+    })
+  })
+  void refresh()
 
   // Capture the platform at the start of one validated project flash. Call the
   // returned function only after writeFlash resolves with verification complete.

@@ -51,6 +51,7 @@ const chinese: Record<string, string> = {
   'Plug the dongle directly into your computer’s USB port.': '将设备直接插入电脑 USB 接口即可。',
   'ESP32 Successful project flashes (approx.)': 'ESP32 固件成功刷写计数（仅供参考）',
   'Loading counts…': '正在加载计数…',
+  'Refresh PS5 and PS4 counts': '刷新 PS5 和 PS4 计数',
   'Count temporarily unavailable': '计数暂时不可用',
   'Reported successful flashes: {count}': '已上报的成功刷写次数：{count}',
   'Connect the ESP32-S3 over USB. If the board needs manual bootloader entry, follow its manufacturer’s instructions.': '通过 USB 连接 ESP32-S3。如需手动进入刷写模式，请按硬件厂商的说明操作。',
