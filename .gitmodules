@@ -5,3 +5,7 @@
 [submodule "mklittlefs"]
 	path = mklittlefs
 	url = https://github.com/owendswang/mklittlefs.git
+[submodule "ps5-elfldr"]
+	path = ps5-elfldr
+	url = https://github.com/owendswang/ps5-elfldr.git
+	branch = silent+post
