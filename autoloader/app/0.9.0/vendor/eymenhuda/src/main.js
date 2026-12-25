@@ -77,6 +77,7 @@ function load_script(src) {
 async function main() {
   await load_script('src/core.js');
   logger.init();
+  mark_time('main: start');
 
   version.init();
 
@@ -122,8 +123,10 @@ async function main() {
   await load_script('src/native/arena.js');
   await load_script('src/userland.js');
   await load_script('src/webkit/fontranges-entry.js');
+  mark_time('main: scripts loaded');
 
   const result = await fontranges_main();
+  mark_time('main: chain returned');
 
   if (!result.ok) {
     logger.error(`verdict: ${result.verdict}`);
@@ -136,6 +139,10 @@ async function main() {
   // Chain is done and elfldr is up on 127.0.0.1:9021. Fetch the cached
   // autoloader ELF as a Blob (avoids holding/copying an ArrayBuffer in JS)
   // and POST it with ?pipe=0 so elfldr closes the socket immediately.
+  if (/(?:\?|&)(?:noautoload|nopld)=1\b/.test(window.location.search)) {
+    logger.info('autoload skipped (?noautoload=1) — console stays on this page.');
+    return;
+  }
   const elfUrl = '../../ps5-unified-autoloader-v0.1.8-eb06156.elf';
   let elfBlob = null;
   try {
@@ -209,8 +216,8 @@ function show_success() {
   try {
     const el = document.getElementById('success-banner');
     if (el) {
-      el.innerHTML =
-        '\uD83C\uDFC4 <strong>Jailbreak complete!</strong> ElNino rode the wave all the way in &mdash; your PS5 is yours now. Go have some fun. \uD83E\uDD19';
+      el.textContent =
+        'Jailbreak complete! ElNino rode the wave all the way in — your PS5 is yours now. Go have some fun.';
       el.hidden = false;
     }
     set_status('Jailbroken');

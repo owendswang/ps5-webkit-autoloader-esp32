@@ -1,0 +1,43 @@
+CACHE MANIFEST
+# ElNino eymenhuda (FW 14.00-14.42) - WebKit Autoloader v0.9.0
+
+CACHE:
+/eymenhuda_cache.html
+/logo.svg
+/app/index.html
+/app/index.html?force=eymenhuda
+/app/0.9.0/ps5-unified-autoloader-v0.1.8-eb06156.elf
+/app/0.9.0/shared/elfldr-ps5.elf
+/app/0.9.0/vendor/eymenhuda/index.html
+/app/0.9.0/vendor/eymenhuda/project-logo.png
+/app/0.9.0/vendor/eymenhuda/src/core.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/calibration/14.00.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/calibration/14.10.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/calibration/14.20.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/calibration/14.22.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/calibration/14.23.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/calibration/14.40.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/calibration/14.42.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/impl.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/offsets/14.00.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/offsets/14.10.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/offsets/14.20.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/offsets/14.22.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/offsets/14.23.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/offsets/14.40.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/offsets/14.42.js
+/app/0.9.0/vendor/eymenhuda/src/firmware/supported.js
+/app/0.9.0/vendor/eymenhuda/src/main.js
+/app/0.9.0/vendor/eymenhuda/src/native/arena.js
+/app/0.9.0/vendor/eymenhuda/src/native/boot.fast.js
+/app/0.9.0/vendor/eymenhuda/src/native/call.js
+/app/0.9.0/vendor/eymenhuda/src/native/rop.js
+/app/0.9.0/vendor/eymenhuda/src/userland.js
+/app/0.9.0/vendor/eymenhuda/src/webkit/arw.js
+/app/0.9.0/vendor/eymenhuda/src/webkit/fontranges-entry.js
+/app/0.9.0/vendor/eymenhuda/styles.css
+/app/0.9.0/__complete__
+
+FALLBACK:
+/app/0.9.0/vendor/eymenhuda/ /app/0.9.0/vendor/eymenhuda/index.html
+/app/ /app/index.html

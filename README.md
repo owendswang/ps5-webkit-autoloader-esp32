@@ -2,14 +2,14 @@
 
 A compact HTTP/HTTPS host for the PS5 WebKit Autoloader, packaged as 4 MB flash images for ESP32-PICO, ESP32-S2, ESP32-S3 and ESP32-C3 boards. All targets use LittleFS and do not require PSRAM.
 
-The web content in `autoloader/` is based on a modified version of [`ps5-webkit-autoloader`](https://github.com/itsPLK/ps5-webkit-autoloader) frontend, with [`BreadJS/elnino`](https://github.com/BreadJS/elnino) integrated for 14.xx firmwares (offline AppCache handoff adapted from [`amrly02/elnino-autoloader`](https://github.com/amrly02/elnino-autoloader), paired with a `POST`-enabled [`ps5-elfldr`](https://github.com/owendswang/ps5-elfldr) build). This project uses a modified build of [`ps5-unified-autoloader`](https://github.com/owendswang/ps5-unified-autoloader/tree/feat/install-webkit-shortcut).
+The web content in `autoloader/` is based on a modified version of [`ps5-webkit-autoloader`](https://github.com/itsPLK/ps5-webkit-autoloader) frontend, with [`eymenhuda/elnino`](https://github.com/eymenhuda/elnino) (fork of [`BreadJS/elnino`](https://github.com/BreadJS/elnino)) integrated for 14.xx firmwares (offline AppCache handoff adapted from [`amrly02/elnino-autoloader`](https://github.com/amrly02/elnino-autoloader), paired with a `POST`-enabled [`ps5-elfldr`](https://github.com/owendswang/ps5-elfldr) build). This project uses a modified build of [`ps5-unified-autoloader`](https://github.com/owendswang/ps5-unified-autoloader/tree/feat/install-webkit-shortcut).
 
 ## Firmware Version Supports
 
-- relapse (wobkot)   3.00 - 13.60
-- elnino (breadjs)   14.00 - 14.42
+- relapse     3.00 - 13.60
+- elnino     14.00 - 14.42
 
-The installer detects the PS5 firmware version automatically and caches only the matching runtime (`wobkot.appcache` or `breadjs.appcache`).
+The installer detects the PS5 firmware version automatically and caches only the matching runtime (`wobkot.appcache` or `eymenhuda.appcache`).
 
 ## Usage
 
@@ -22,7 +22,7 @@ The installer detects the PS5 firmware version automatically and caches only the
 
 After a successful installation, the web content is cached on the PS5. On subsequent boots, launch **WebKit Autoloader** directly from the Media section.
 
-A network connection is **NOT required** to complete the `Relapse` (since v0.9.0) or `ElNino` (`BreadJS`) exploit process anymore.
+A network connection is **NOT required** to complete the `Relapse` (since v0.9.0) or `ElNino` exploit process.
 
 If an attempt fails, follow the on-screen instruction to reboot and try again. If the console freezes, crashes, or powers off, turn it back on and retry. Use this project at your own risk.
 
@@ -82,6 +82,7 @@ is not written to flash. Manifests remain uncompressed in LittleFS.
 - [ntfargo/Relapse-Exploit](https://github.com/ntfargo/Relapse-Exploit) — [MIT](https://github.com/ntfargo/Relapse-Exploit/blob/main/LICENSE)
 - [ufm42/wobkot](https://github.com/ufm42/wobkot) — [MIT](https://github.com/ufm42/wobkot/blob/main/LICENSE.txt)
 - [BreadJS/elnino](https://github.com/BreadJS/elnino) — [GPL-3.0](https://github.com/BreadJS/elnino/blob/main/LICENSE)
+- [eymenhuda/elnino](https://github.com/eymenhuda/elnino) — [GPL-3.0](https://github.com/eymenhuda/elnino/blob/main/LICENSE)
 - [amrly02/elnino-autoloader](https://github.com/amrly02/elnino-autoloader) — [GPL-3.0](https://github.com/amrly02/elnino-autoloader/blob/main/LICENSE)
 - [ps5-payload-dev/elfldr](https://github.com/ps5-payload-dev/elfldr) ([owendswang/ps5-elfldr](https://github.com/owendswang/ps5-elfldr)) — [GPL-3.0](https://github.com/ps5-payload-dev/elfldr/blob/master/LICENSE)
 - [ChaN/FatFs R0.16](https://elm-chan.org/fsw/ff/) — [FatFs License](libraries/S3FatFs/LICENSE)
@@ -95,7 +96,7 @@ The [MIT License](LICENSE) covers this project's original ESP32 firmware and bui
 <details>
 <summary>Third-party notices and source code</summary>
 
-- The modified WebKit and Unified Autoloaders, the bundled ElNino code (including offline handoff adapted from `amrly02/elnino-autoloader`), and the custom `elfldr` build (`owendswang/ps5-elfldr`, based on `ps5-payload-dev/elfldr`) are covered by GPL-3.0. ElNino is credited to BreadJS, Ascend and GK1899.
+- The modified WebKit and Unified Autoloaders, the bundled ElNino code (`eymenhuda/elnino`, forked from `BreadJS/elnino`, including offline handoff adapted from `amrly02/elnino-autoloader`), and the custom `elfldr` build (`owendswang/ps5-elfldr`, based on `ps5-payload-dev/elfldr`) are covered by GPL-3.0. ElNino is credited to BreadJS, Ascend, GK1899 and eymenhuda.
 - Relapse-Exploit and wobkot are covered by the MIT notices below.
 - FatFs R0.16 is copyright © 2022, 2025 ChaN. See the [FatFs license](libraries/S3FatFs/LICENSE).
 - The Arduino ESP32 DNS library is modified from [Arduino ESP32 2.0.11](https://github.com/espressif/arduino-esp32/blob/2.0.11/LICENSE.md) and retains its LGPL-2.1 terms.
