@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>WebKit Autoloader v0.9.0 by PLK (built 2026-12-07 17:52:23 UTC)</title>
+<title>WebKit Autoloader v0.9.0 by PLK (built 2026-12-25 05:14:46 UTC)</title>
 <body style="background:#111;color:#eee;font:24px sans-serif;margin:10%">
 <p id="status">Loading...</p>
 <script>
@@ -12,20 +12,40 @@
   var match = /PlayStation 5\/(\d+\.\d+)/.exec(navigator.userAgent);
   var params = typeof location !== 'undefined' && location.search ? new URLSearchParams(location.search) : null;
   var fwArg = params ? params.get('fw') : null;
+  var forced = params ? params.get('force') : null;
   if (!match && fwArg) {
     match = ['PlayStation 5/' + fwArg, fwArg];
   }
   var fw = match ? parseFloat(match[1]) : 0;
+  var hasWobkot = fw >= 3.00 && fw <= 13.60;
+  var hasBreadjs = fw >= 14.00 && fw <= 14.42;
 
-  if (match && (fw < 3.00 || fw > 13.60)) {
+  if (match && !hasWobkot && !hasBreadjs) {
     document.getElementById('status').textContent = 'Unsupported firmware ' + match[1] + '.';
+    return;
+  }
+
+  var chain = forced;
+  if (chain !== 'wobkot' && chain !== 'breadjs') {
+    try { chain = window.localStorage.getItem('wkal_exploit'); } catch (error) { chain = null; }
+  }
+  if (match && chain === 'wobkot' && !hasWobkot) chain = null;
+  if (match && chain === 'breadjs' && !hasBreadjs) chain = null;
+  if (chain !== 'wobkot' && chain !== 'breadjs') {
+    chain = hasBreadjs ? 'breadjs' : 'wobkot';
+  }
+  if (forced !== chain) {
+    var selfUrl = '/app/index.html?force=' + encodeURIComponent(chain);
+    if (fwArg) selfUrl += '&fw=' + encodeURIComponent(fwArg);
+    location.replace(selfUrl);
     return;
   }
 
   fetch(base + '__complete__').then(function (r) { return r.text(); }).then(function (marker) {
     if (marker.trim() !== version) throw new Error('Cache incomplete');
-    var target = base + 'index.html';
-    if (fwArg) target += '?fw=' + encodeURIComponent(fwArg);
+    var target = chain === 'breadjs'
+      ? base + 'vendor/breadjs/index.html' + (fwArg ? '?fw=' + encodeURIComponent(fwArg) : '')
+      : base + 'index.html?force=' + encodeURIComponent(chain) + (fwArg ? '&fw=' + encodeURIComponent(fwArg) : '');
     location.replace(target);
   }).catch(function () {
     document.getElementById('status').textContent = 'Cache incomplete. Run the installer again.';

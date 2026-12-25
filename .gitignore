@@ -14,3 +14,5 @@ __pycache__/
 /henloader/
 replace_autoloader_elf.py
 /Dongle-S3-0.96
+/breadjs-vendor.md
+/breadjs-vendor.patch

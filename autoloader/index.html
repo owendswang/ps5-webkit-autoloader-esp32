@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" manifest="/cache.appcache">
+<html lang="en">
 
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WebKit Autoloader Installer v0.9.0 by PLK (built 2026-12-07 17:52:23 UTC)</title>
+  <title>WebKit Autoloader Installer v0.9.0 by PLK (built 2026-12-25 05:14:46 UTC)</title>
   <style>
     * {
       margin: 0;
@@ -51,6 +51,7 @@
 
     main {
       max-width: 42rem;
+      width: 100%;
       padding: 2rem;
     }
 
@@ -157,10 +158,6 @@
       display: none !important;
     }
 
-    main {
-      width: 100%;
-    }
-
     #detail { white-space: pre-line; }
 
     #status.success { color: #22c55e; }
@@ -217,7 +214,7 @@
 
   </main>
 
-  <footer id="footer">WebKit Autoloader Installer v0.9.0 by PLK (built 2026-12-07 17:52:23 UTC)<br />This project is free and open source: github.com/itsPLK/ps5-webkit-autoloader</footer>
+  <footer id="footer">WebKit Autoloader Installer v0.9.0 by PLK (built 2026-12-25 05:14:46 UTC)<br />This project is free and open source: github.com/itsPLK/ps5-webkit-autoloader</footer>
 
 <script>
 (function () {
@@ -234,6 +231,10 @@
   var detail = document.getElementById('detail');
   var progressBar = document.getElementById('progressBar');
   var logContainer = document.getElementById('logContainer');
+  var cachePages = { wobkot: '/wobkot_cache.html', breadjs: '/breadjs_cache.html' };
+  var cacheMode = location.pathname === cachePages.wobkot ? 'wobkot' :
+    location.pathname === cachePages.breadjs ? 'breadjs' : null;
+  var isCachePage = cacheMode !== null;
 
   function setProgress(value) {
     progress.className = '';
@@ -249,6 +250,14 @@
     logContainer.scrollTop = logContainer.scrollHeight;
   }
 
+  function readExploit() {
+    try { return window.localStorage.getItem('wkal_exploit'); } catch (error) { return null; }
+  }
+  function writeExploit(value) {
+    try { window.localStorage.setItem('wkal_exploit', value); } catch (error) { }
+  }
+  function valid(chain) { return chain === 'wobkot' || chain === 'breadjs'; }
+
   var match = /PlayStation 5\/(\d+\.\d+)/.exec(navigator.userAgent);
   var params = typeof location !== 'undefined' && location.search ? new URLSearchParams(location.search) : null;
   var fwArg = params ? params.get('fw') : null;
@@ -257,7 +266,17 @@
   }
   var fw = match ? parseFloat(match[1]) : 0;
   var hasWobkot = fw >= 3.00 && fw <= 13.60;
-  var unsupported = !!match && !hasWobkot;
+  var hasBreadjs = fw >= 14.00 && fw <= 14.42;
+  var unsupported = !!match && !hasWobkot && !hasBreadjs;
+
+  var picked = cacheMode;
+  if (!valid(picked)) picked = null;
+  if (match) {
+    picked = hasBreadjs ? 'breadjs' : (hasWobkot ? 'wobkot' : null);
+  } else if (!picked) {
+    var installed = readExploit();
+    picked = valid(installed) ? installed : 'wobkot';
+  }
 
   function fail(message) {
     failed = true;
@@ -283,16 +302,13 @@
       })
       .then(function (marker) {
         if (marker.trim() !== version) throw new Error('Cache incomplete. Run the installer again.');
-        try {
-          window.localStorage.removeItem('wkal_pending');
-          window.localStorage.removeItem('wkal_exploit');
-        } catch (error) { }
+        writeExploit(picked);
         status.textContent = 'Offline cache ready';
         status.className = 'success';
         progress.className = 'success';
         detail.textContent = 'Loading WebKit Autoloader...';
-        var target = '/app/index.html';
-        if (fwArg) target += '?fw=' + encodeURIComponent(fwArg);
+        var target = '/app/index.html?force=' + encodeURIComponent(picked);
+        if (fwArg) target += '&fw=' + encodeURIComponent(fwArg);
         location.replace(target);
       })
       .catch(function (error) { fail(error.message); });
@@ -301,9 +317,16 @@
   if (unsupported) {
     status.textContent = 'Unsupported firmware ' + match[1];
     status.className = 'error';
-    detail.textContent = 'Supported: 3.00–13.60 via Wobkot Relapse.';
+    detail.textContent = 'Supported: 3.00–13.60 via Wobkot, 14.00–14.42 via BreadJS.';
     progress.hidden = true;
     percent.hidden = true;
+    return;
+  }
+
+  if (!isCachePage || picked !== cacheMode) {
+    var next = cachePages[picked];
+    if (fwArg) next += '?fw=' + encodeURIComponent(fwArg);
+    location.replace(next);
     return;
   }
 
@@ -337,11 +360,8 @@
   cache.addEventListener('cached', function () { downloading = false; install(); });
   cache.addEventListener('noupdate', function () { downloading = false; install(); });
   cache.addEventListener('updateready', function () {
-    // Once the cache is ready or the install has started, a late event is just
-    // in-flight noise and must not overwrite the success message.
     if (installing || failed || cacheReady) return;
     downloading = false;
-    // Reload after switching so the embedded version and marker stay in sync.
     if (cache.status === cache.UPDATEREADY) {
       try {
         cache.swapCache();
