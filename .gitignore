@@ -17,3 +17,5 @@ __pycache__/
 /Dongle-S3-0.96
 /web-flasher
 /replace_autoloader_elf.py
+/*-vendor.*
+/ps5-elfldr
