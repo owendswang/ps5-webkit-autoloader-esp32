@@ -58,6 +58,7 @@ function load_script(src) {
       script.remove();
     }
 
+    script.async = false;
     script.src = src;
     script.onload = () => {
       cleanup();
@@ -82,6 +83,7 @@ async function main() {
   version.init();
 
   await load_script('src/firmware/supported.js');
+  mark_time('load: src/firmware/supported.js');
 
   if (version.console !== 5) throw new Error(`Unsupported console ${version.console}`);
 
@@ -99,30 +101,37 @@ async function main() {
     return;
   }
 
-  logger.info(`Detected PS5 firmware ${FW_VERSION} — supported.`);
+  logger.info(`Detected PS5 firmware ${FW_VERSION} - supported.`);
 
-  await load_script(`src/firmware/offsets/${FW_VERSION}.js`);
+  // Fetch the independent chain scripts in parallel; script.async=false keeps
+  // execution in insertion order so dependencies (offsets -> calibration ->
+  // impl -> arw/boot -> fontranges-entry) stay identical.
+  const chainScripts = [
+    `src/firmware/offsets/${FW_VERSION}.js`,
+    `src/firmware/calibration/${FW_VERSION}.js`,
+    'src/firmware/impl.js',
+    'src/webkit/arw.js',
+    'src/native/boot.fast.js',
+    'src/webkit/fontranges-entry.js',
+  ];
+  await Promise.all(
+    chainScripts.map((src) => load_script(src).then(() => mark_time(`load: ${src}`))),
+  );
+
   if (typeof OFFSETS === 'undefined' || OFFSETS.firmware !== FW_VERSION) {
     throw new Error(`Offsets do not match firmware ${FW_VERSION}`);
   }
   if (OFFSETS.calibrated === false) {
     logger.info(`offsets: placeholder values for ${FW_VERSION}`);
   }
-  await load_script(`src/firmware/calibration/${FW_VERSION}.js`);
   if (typeof GEOMETRY === 'undefined' || GEOMETRY.firmware !== FW_VERSION) {
     throw new Error(`Calibration does not match firmware ${FW_VERSION}`);
   }
   if (!GEOMETRY.calibrated) {
     logger.info(`geometry: placeholder values for ${FW_VERSION}`);
   }
-  await load_script('src/firmware/impl.js');
-  await load_script('src/webkit/arw.js');
-  await load_script('src/native/boot.fast.js');
-  await load_script('src/native/rop.js');
-  await load_script('src/native/call.js');
-  await load_script('src/native/arena.js');
-  await load_script('src/userland.js');
-  await load_script('src/webkit/fontranges-entry.js');
+  // Native helper modules (rop.js, call.js, arena.js, userland.js) are no
+  // longer loaded; the handful of boot-path helpers live in src/core.js.
   mark_time('main: scripts loaded');
 
   const result = await fontranges_main();
@@ -195,7 +204,7 @@ function show_firmware(fw, supported) {
   try {
     const el = document.getElementById('fw-detect');
     if (!el) return;
-    el.textContent = `PS5 firmware ${fw} — ${supported ? 'supported' : 'not supported'}`;
+    el.textContent = `PS5 firmware ${fw} - ${supported ? 'supported' : 'not supported'}`;
     el.classList.remove('fw-ok', 'fw-bad');
     el.classList.add(supported ? 'fw-ok' : 'fw-bad');
     el.hidden = false;
@@ -217,7 +226,7 @@ function show_success() {
     const el = document.getElementById('success-banner');
     if (el) {
       el.textContent =
-        'Jailbreak complete! ElNino rode the wave all the way in — your PS5 is yours now. Go have some fun.';
+        'Jailbreak complete! ElNino rode the wave all the way in - your PS5 is yours now. Go have some fun.';
       el.hidden = false;
     }
     set_status('Jailbroken');

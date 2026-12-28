@@ -195,7 +195,7 @@ h2 { margin: 0; color: #ffffff; font-family: inherit; font-size: 1.15rem; font-w
   background: #000000;
   color: #ffffff;
   font-family: var(--mono);
-  font-size: 14px;
+  font-size: 1.3rem;
   line-height: 1.45;
   scrollbar-color: #b0b0b0 #000000;
 }
@@ -210,7 +210,7 @@ h2 { margin: 0; color: #ffffff; font-family: inherit; font-size: 1.15rem; font-w
   word-break: break-word;
   background: #000000;
   font-family: var(--mono);
-  font-size: 15px;
+  font-size: 1.4rem;
   line-height: 1.45;
   color: #ffffff;
 }

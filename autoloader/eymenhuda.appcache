@@ -1,5 +1,5 @@
 CACHE MANIFEST
-# ElNino eymenhuda (FW 14.00-14.42) - WebKit Autoloader v0.9.0
+# ElNino eymenhuda (FW 14.00-14.42) - WebKit Autoloader v1.0.7
 
 CACHE:
 /eymenhuda_cache.html
@@ -28,11 +28,7 @@ CACHE:
 /app/0.9.0/vendor/eymenhuda/src/firmware/offsets/14.42.js
 /app/0.9.0/vendor/eymenhuda/src/firmware/supported.js
 /app/0.9.0/vendor/eymenhuda/src/main.js
-/app/0.9.0/vendor/eymenhuda/src/native/arena.js
 /app/0.9.0/vendor/eymenhuda/src/native/boot.fast.js
-/app/0.9.0/vendor/eymenhuda/src/native/call.js
-/app/0.9.0/vendor/eymenhuda/src/native/rop.js
-/app/0.9.0/vendor/eymenhuda/src/userland.js
 /app/0.9.0/vendor/eymenhuda/src/webkit/arw.js
 /app/0.9.0/vendor/eymenhuda/src/webkit/fontranges-entry.js
 /app/0.9.0/vendor/eymenhuda/styles.css
