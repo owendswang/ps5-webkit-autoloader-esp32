@@ -152,7 +152,7 @@ async function main() {
     logger.info('autoload skipped (?noautoload=1) — console stays on this page.');
     return;
   }
-  const elfUrl = '../../ps5-unified-autoloader-v0.1.8-eb06156.elf';
+  const elfUrl = '../../ps5-unified-autoloader-v0.1.9-e026df9.elf';
   let elfBlob = null;
   try {
     logger.info('');
