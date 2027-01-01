@@ -137,6 +137,8 @@ async function main() {
   const result = await fontranges_main();
   mark_time('main: chain returned');
 
+  try { if (window.__p12fdTrace) logger.info(`p12fd-pipe2 trace: ${window.__p12fdTrace}`); } catch (ignore_trace) {}
+
   if (!result.ok) {
     logger.error(`verdict: ${result.verdict}`);
     return;

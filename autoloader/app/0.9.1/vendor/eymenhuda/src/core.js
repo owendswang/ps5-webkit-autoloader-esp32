@@ -87,6 +87,7 @@ const SCREEN_STEPS = [
   ['p12esc2-proc', 'Kernel: process credentials'],
   ['p12esc-proc', 'Kernel: process credentials'],
   ['p12esc2-sdk-rw', 'Kernel: read/write established'],
+  ['p12fd-cpupin', 'Kernel: CPU affinity pinned'],
   // ── jitshm RWX code execution ──
   ['p12fd-jitshm533', 'jitshm: create'],
   ['p12fd-jitshm534', 'jitshm: RWX alias'],
@@ -350,15 +351,63 @@ const __perf_enabled = (function () {
 })();
 const __perf_t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
 const __perf_marks = [];
+// Lightweight counters filled by the exploit stages and printed once at settle.
+const __perf_counters = {
+  frStageLast: 0,
+  frStageMax: 0,
+  waitCalls: 0,
+  waitRequestedMs: 0,
+  waitActualMs: 0,
+  copywaitCalls: 0,
+  copywaitRequestedMs: 0,
+  copywaitActualMs: 0,
+  gpuwaitCalls: 0,
+  gpuwaitRequestedMs: 0,
+  gpuwaitActualMs: 0,
+  spinCalls: 0,
+  spinRequestedMs: 0,
+  spinActualMs: 0,
+  frYieldCalls: 0,
+  frYieldRequestedMs: 0,
+  frYieldActualMs: 0,
+  frDelayCalls: 0,
+  frDelayRequestedMs: 0,
+  frDelayActualMs: 0,
+  probePosts: 0,
+  probePres: 0,
+  beaconEvents: 0,
+};
 function perf_now() {
   return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+}
+function __perf_snap() {
+  const c = __perf_counters;
+  return {
+    wait: c.waitActualMs,
+    copywait: c.copywaitActualMs,
+    gpuwait: c.gpuwaitActualMs,
+    spin: c.spinActualMs,
+    fryield: c.frYieldActualMs,
+    frdelay: c.frDelayActualMs,
+  };
+}
+function __perf_delta(prev, cur) {
+  const d = {};
+  for (const k of Object.keys(cur)) d[k] = cur[k] - (prev ? prev[k] : 0);
+  return d;
+}
+function __perf_breakdown(m, prevSnap) {
+  const d = __perf_delta(prevSnap, m.snap || __perf_snap());
+  const waitSum = d.wait + d.copywait + d.gpuwait + d.spin + d.fryield + d.frdelay;
+  const work = Math.max(0, m.dt - waitSum);
+  return `waits(wait=${d.wait.toFixed(0)} copy=${d.copywait.toFixed(0)} gpu=${d.gpuwait.toFixed(0)} spin=${d.spin.toFixed(0)} frY=${d.fryield.toFixed(0)} frD=${d.frdelay.toFixed(0)}) work~${work.toFixed(0)}ms`;
 }
 function mark_time(label) {
   if (!__perf_enabled) return;
   try {
     const now = perf_now();
     const prev = __perf_marks.length ? __perf_marks[__perf_marks.length - 1].t : __perf_t0;
-    const m = { label: String(label), t: now, dt: now - prev, live: false };
+    const m = { label: String(label), t: now, dt: now - prev, live: false, snap: __perf_snap() };
     __perf_marks.push(m);
     // Live timing line once the heap-sensitive phase is over; earlier marks
     // stay buffered and are dumped together at settle.
@@ -371,11 +420,25 @@ function mark_time(label) {
 function __dump_timing() {
   try {
     if (!__perf_enabled || !__perf_marks.length) return;
+    const c = __perf_counters;
+    // Snapshot before logger.info emits its own beacon events.
+    const counters_line =
+      `[time] counters: frStage=${c.frStageLast}/${c.frStageMax} | ` +
+      `wait=${c.waitCalls} calls, req=${c.waitRequestedMs.toFixed(0)}ms, act=${c.waitActualMs.toFixed(0)}ms | ` +
+      `copywait=${c.copywaitCalls} calls, req=${c.copywaitRequestedMs.toFixed(0)}ms, act=${c.copywaitActualMs.toFixed(0)}ms | ` +
+      `gpuwait=${c.gpuwaitCalls} calls, req=${c.gpuwaitRequestedMs.toFixed(0)}ms, act=${c.gpuwaitActualMs.toFixed(0)}ms | ` +
+      `spin=${c.spinCalls} calls, req=${c.spinRequestedMs.toFixed(0)}ms, act=${c.spinActualMs.toFixed(0)}ms | ` +
+      `fryield=${c.frYieldCalls} calls, req=${c.frYieldRequestedMs.toFixed(0)}ms, act=${c.frYieldActualMs.toFixed(0)}ms | ` +
+      `frdelay=${c.frDelayCalls} calls, req=${c.frDelayRequestedMs.toFixed(0)}ms, act=${c.frDelayActualMs.toFixed(0)}ms | ` +
+      `probePost=${c.probePosts}, probePre=${c.probePres}, beacon=${c.beaconEvents}`;
+    let prevSnap = null;
     for (let i = 0; i < __perf_marks.length; i++) {
       const m = __perf_marks[i];
-      if (m.live) continue;
-      logger.info(`[time] ${m.label}: +${m.dt.toFixed(0)} ms (total ${(m.t - __perf_t0).toFixed(0)} ms)`);
+      if (m.live) { prevSnap = m.snap; continue; }
+      logger.info(`[time] ${m.label}: +${m.dt.toFixed(0)} ms (total ${(m.t - __perf_t0).toFixed(0)} ms) | ${__perf_breakdown(m, prevSnap)}`);
+      prevSnap = m.snap;
     }
+    logger.info(counters_line);
   } catch (ignore_dump) {}
 }
 //#endregion
