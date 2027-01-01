@@ -87,8 +87,9 @@ find "$OUTPUT_DIR" -type f -name '*.gz' -delete
 if [ "$MODE" = minimize ]; then
     echo "Minimizing JS, MJS, CSS, HTML, JSON and SVG files..."
     while IFS= read -r -d '' file; do
+        echo "Minimizing: ${file#"${OUTPUT_DIR%/}/"}"
         minimize_file "$file"
-    done < <(find "$OUTPUT_DIR" -type f \( \
+    done < <(find "${OUTPUT_DIR%/}" -type f \( \
         -name '*.js' -o \
         -name '*.mjs' -o \
         -name '*.css' -o \
@@ -99,9 +100,12 @@ if [ "$MODE" = minimize ]; then
 else
     echo "Compressing minimized files for LittleFS..."
     # Manifests stay plain so ESP32 can generate a version for each response.
+    # Keep exlpo files and goldhen.bin uncompressed to avoid gzip+AppCache crashes on PS4 14.05.
     while IFS= read -r -d '' file; do
+        echo "Compressing: ${file#"${OUTPUT_DIR%/}/"}"
         gzip -9 -n "$file"
-    done < <(find "$OUTPUT_DIR" -type f \( \
+    done < <(find "${OUTPUT_DIR%/}" -type f \
+        \( \
         -name '*.html' -o \
         -name '*.js' -o \
         -name '*.mjs' -o \
@@ -111,6 +115,7 @@ else
         -name '*.css' -o \
         -name 'version' -o \
         -name '__complete__' -o \
-        -name '*.json' \
+        -name '*.json' -o \
+        -name '*.ttf' \
     \) -print0)
 fi

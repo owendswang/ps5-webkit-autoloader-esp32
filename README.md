@@ -2,7 +2,7 @@
 
 Offline PS4 exploit host for ESP32 boards. Web files are stored in LittleFS, minimized and served with gzip compression. No PSRAM is required.
 
-The web interface is based on [ps4-psx8-pulse](https://github.com/owendswang/ps4-psx8-pulse), [rawgame4](https://rawgame4.github.io/), [raw13g](https://raw13g.github.io), [wobkot](https://github.com/ufm42/wobkot), [afunix](https://github.com/saudid0s/1404hen), [b33goldhen](https://github.com/B33goldhen/b33goldhen) and [kit14.05](https://github.com/fatjasun/kit14.05).
+The web interface is based on and credits to [ps4-psx8-pulse](https://github.com/owendswang/ps4-psx8-pulse), [rawgame4](https://rawgame4.github.io/), [raw13g](https://raw13g.github.io), [wobkot](https://github.com/ufm42/wobkot), [afunix](https://github.com/saudid0s/1404hen), [b33goldhen](https://github.com/B33goldhen/b33goldhen) and [exlpo](https://github.com/xiBryanZK/1405-VULN).
 
 ## Supported Firmware Version
 
