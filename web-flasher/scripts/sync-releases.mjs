@@ -8,9 +8,11 @@ setGlobalDispatcher(new EnvHttpProxyAgent({ connect: { timeout: 60000 } }))
 
 const repository = process.env.GITHUB_REPOSITORY || 'owendswang/ps5-webkit-autoloader-esp32'
 const root = new URL('../public/releases/', import.meta.url)
-const api = `https://api.github.com/repos/${repository}/releases`
+const repoApi = `https://api.github.com/repos/${repository}`
+const api = `${repoApi}/releases`
 const headers = { Accept: 'application/vnd.github+json' }
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`
+const encodeRef = ref => encodeURIComponent(ref).replaceAll('%2F', '/')
 
 async function request(url, options = {}) {
   for (let attempt = 0; ; attempt++) {
@@ -35,16 +37,41 @@ for (let page = 1; ; page++) {
   if (list.length < 100) break
 }
 const latest = (await (await request(`${api}/latest`, { headers })).json()).tag_name
+const branchCache = new Map()
+async function isAncestorOf(branch, ref) {
+  const key = `${branch}...${ref}`
+  if (!branchCache.has(key)) {
+    const url = `${repoApi}/compare/${encodeRef(branch)}...${encodeRef(ref)}`
+    branchCache.set(key, (async () => {
+      try {
+        const data = await (await request(url, { headers })).json()
+        return data.status === 'behind' || data.status === 'identical'
+      } catch (error) {
+        if (error.message.startsWith('GitHub returned 404 ')) return false
+        throw error
+      }
+    })())
+  }
+  return branchCache.get(key)
+}
+async function isPs4BranchRelease(release) {
+  if (release.target_commitish === 'ps4') return true
+  if (!release.tag_name) return false
+  if (!await isAncestorOf('ps4', release.tag_name)) return false
+  return !await isAncestorOf('main', release.tag_name)
+}
 const catalog = []
 const downloads = []
 let completed = 0
 const counts = { PS5: 0, PS4: 0 }
 releases.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))
 for (const release of releases) {
+  if (counts.PS5 >= 4 && counts.PS4 >= 4) break
   const assets = release.assets.filter(asset => /^esp32-arduino\.(pico|s2|s3|c3)\.merged(?:[-.].*)?\.bin$/i.test(asset.name))
   if (!assets.length) continue
   // Older PS5 prereleases and the first stable PS4 release have inverted flags.
-  const ps4 = /ps4/i.test(`${release.tag_name} ${release.name}`) || assets.some(asset => /ps4/i.test(asset.name))
+  const taggedPs4 = /ps4/i.test(`${release.tag_name} ${release.name}`) || assets.some(asset => /ps4/i.test(asset.name))
+  const ps4 = taggedPs4 || await isPs4BranchRelease(release)
   const platform = ps4 ? 'PS4' : /^v\d/i.test(release.tag_name) ? 'PS5' : release.prerelease ? 'PS4' : 'PS5'
   if (counts[platform] >= 4) continue
   counts[platform]++
@@ -81,6 +108,10 @@ await Promise.all(Array.from({ length: 12 }, async () => {
   while (downloads.length) await downloads.shift()()
 }))
 catalog.sort((a, b) => Date.parse(b.published) - Date.parse(a.published))
+if (!catalog.some(entry => entry.latest)) {
+  const latestPs5 = catalog.find(entry => entry.platform === 'PS5')
+  if (latestPs5) latestPs5.latest = true
+}
 await writeFile(new URL('catalog.json.tmp', root), JSON.stringify({ repository, releases: catalog }, null, 2))
 await rename(new URL('catalog.json.tmp', root), new URL('catalog.json', root))
 const retainedFiles = new Set(catalog.flatMap(release => release.assets.map(asset => asset.path.slice('files/'.length))))
